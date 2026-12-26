@@ -365,6 +365,7 @@ function openRoomModal(roomId) {
     </div>`).join('')}` : '';
   openModal(`
     <h3>Room ${esc(r.room_number)} <small style="color:#64748b">· ${esc(propName(r.property_id))}</small></h3>
+    ${r.status !== 'available' && r.down_since ? `<p style="font-size:13px;color:#64748b;margin:0 0 8px">Entered: ${fmtDateTime(r.down_since)}</p>` : ''}
     <label>Room number<input id="room-num" value="${esc(r.room_number)}" autocomplete="off"></label>
     <label>Status</label>
     <div class="status-btns">${stBtns}</div>
