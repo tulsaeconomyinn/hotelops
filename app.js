@@ -33,6 +33,18 @@ const propName = id => { const p = properties.find(p => p.id === id); return p ?
 const roomLabel = o => { const r = rooms.find(r => r.id === o.room_id); return r ? 'Room ' + r.room_number : ''; };
 const fmtDateTime = ts => { try { return new Date(ts).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}); } catch(e){ return ''; } };
 const fmtDate = ts => { try { return new Date(ts).toLocaleDateString([], {month:'short',day:'numeric'}); } catch(e){ return ''; } };
+const fmtLastActive = ts => {
+  if (!ts) return 'Never';
+  try {
+    const d = new Date(ts), now = new Date();
+    const time = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+    const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((day(now) - day(d)) / 86400000);
+    if (diff <= 0) return 'today ' + time;
+    if (diff === 1) return 'yesterday ' + time;
+    return fmtDateTime(ts);
+  } catch(e){ return 'Never'; }
+};
 const fmtDue = d => { try { const p = String(d).split('-').map(Number); return new Date(p[0], p[1]-1, p[2]).toLocaleDateString([], {month:'short',day:'numeric'}); } catch(e){ return String(d || ''); } };
 const fmtMoney = n => '$' + (Number(n) || 0).toLocaleString([], { maximumFractionDigits: 2 });
 
@@ -175,6 +187,9 @@ async function enterApp(email, userId) {
     return;
   }
   profile = prof;
+  // Last-active stamp for the admin screen. Fire-and-forget: never block or
+  // break login if the RPC/column isn't there yet.
+  try { client.rpc('touch_last_seen').then(() => {}, () => {}); } catch(e) {}
   const at = $('tab-admin'); if (at) at.style.display = isAdmin() ? '' : 'none';
   if (!isAdmin() && scopedProp()) {
     // Single-hotel login: lock every property filter to their hotel.
@@ -846,8 +861,13 @@ const isFullAdminProfile = pr => !!pr && (pr.role === 'admin' || !pr.property_id
 async function loadAdminProfiles() {
   if (adminLoading) return;
   adminLoading = true; adminError = '';
-  const { data, error } = await client.from('profiles')
-    .select('id, email, name, role, property_id, property_ids').order('email');
+  let { data, error } = await client.from('profiles')
+    .select('id, email, name, role, property_id, property_ids, last_seen_at').order('email');
+  if (error) {
+    // last_seen_at column not migrated yet — fall back so Admin still loads.
+    ({ data, error } = await client.from('profiles')
+      .select('id, email, name, role, property_id, property_ids').order('email'));
+  }
   adminLoading = false;
   if (error) { adminError = error.message; adminProfiles = []; }
   else adminProfiles = data || [];
@@ -875,7 +895,7 @@ function viewAdmin() {
       const cells = properties.map(p => full
         ? '<td class="acc-cell"><span class="access-all">All ✓</span></td>'
         : `<td class="acc-cell"><input type="checkbox" data-acc-user="${pr.id}" data-acc-prop="${p.id}" ${ids.includes(p.id) ? 'checked' : ''} aria-label="${esc(pr.email)} — ${esc(p.name)}"></td>`).join('');
-      return `<tr><td class="acc-person"><div class="team-name">${esc(pr.name || pr.email)}</div><div style="font-size:12px;color:#64748b">${esc(pr.email)} · ${esc(pr.role)}${full ? ' · all hotels' : ''}</div></td>${cells}</tr>`;
+      return `<tr><td class="acc-person"><div class="team-name">${esc(pr.name || pr.email)}</div><div style="font-size:12px;color:#64748b">${esc(pr.email)} · ${esc(pr.role)}${full ? ' · all hotels' : ''}</div><div style="font-size:12px;color:#64748b">Last active: ${esc(fmtLastActive(pr.last_seen_at))}</div></td>${cells}</tr>`;
     }).join('');
     accessSection = `
       <div class="table-wrap"><table class="rooms-table access-table"><thead><tr><th class="acc-person">Person</th>${head}</tr></thead><tbody>${body}</tbody></table></div>
