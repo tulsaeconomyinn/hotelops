@@ -314,13 +314,14 @@ function viewRooms() {
     // the down entry was created; reason / due / assignee get own columns.
     const down = r.status !== 'available';
     const oo = down ? orders.find(o => o.room_id === r.id && o.status !== 'completed') : null;
-    const inLine = oo ? `<div class="room-in">Entered: ${fmtDateTime(oo.created_at)}</div>` : '';
+    const enteredAt = oo ? oo.created_at : (down ? r.down_since : null);
+    const inLine = enteredAt ? `<div class="room-in">Entered: ${fmtDateTime(enteredAt)}</div>` : '';
     const dueCell = !oo ? '—' : (oo.expected_return_date ? `<span class="${isOverdue(oo) ? 'due-od' : ''}">${fmtDue(oo.expected_return_date)}${isOverdue(oo) ? ' ⚠️' : ''}</span>` : '—');
     return `
     <tr class="room-trow" data-room="${r.id}">
       <td><div class="room-num">Room ${esc(r.room_number)}</div><div class="room-prop">${esc(propName(r.property_id))}</div>${inLine}</td>
       <td><span class="badge ${down ? 'maintenance' : 'available'}">${down ? 'maintenance' : 'available'}</span></td>
-      <td class="rt-reason">${oo && oo.title ? esc(oo.title) : '—'}${oo ? `<div class="room-in">${fmtDateTime(oo.created_at)}</div>` : ''}</td>
+      <td class="rt-reason">${oo && oo.title ? esc(oo.title) : (r.notes ? esc(r.notes) : '—')}${enteredAt ? `<div class="room-in">${fmtDateTime(enteredAt)}</div>` : ''}</td>
       <td>${dueCell}</td>
       <td>${oo ? esc(oo.assigned_to || 'Unassigned') : '—'}</td>
     </tr>`;
@@ -391,11 +392,13 @@ function openRoomModal(roomId) {
     const notes = $('room-notes').value.trim();
     const newNum = $('room-num').value.trim();
     if (!newNum) { alert('Room number cannot be empty.'); return; }
-    const { error } = await client.from('rooms').update({ status: newStatus, notes: notes || null, room_number: newNum }).eq('id', r.id);
+    const downSince = newStatus === 'available' ? null
+      : (r.status === 'available' || notes !== (r.notes || '') || !r.down_since ? new Date().toISOString() : r.down_since);
+    const { error } = await client.from('rooms').update({ status: newStatus, notes: notes || null, room_number: newNum, down_since: downSince }).eq('id', r.id);
     if (error) { alert(error.message); return; }
     if (newStatus !== r.status) {
       await logHistory({ property_id: r.property_id, room_id: r.id, room_number: newNum,
-        event_type: 'status_change', details: `Status changed from ${r.status} to ${newStatus}` });
+        event_type: 'status_change', details: `Status changed from ${r.status} to ${newStatus}${notes ? ': ' + notes : ''}` });
     }
     if (newNum !== r.room_number) {
       await logHistory({ property_id: r.property_id, room_id: r.id, room_number: newNum,
@@ -598,8 +601,8 @@ function openReportDown() {
       if (file && !photoPath) photoNote = ' (photo could not be uploaded — order saved without it)';
       const orderRow = {
         property_id: pid, room_id: rid, title: reason, status: 'open', priority: 'medium',
-        description: 'Reported down on ' + when + '.',
-        assigned_to: who, expected_return_date: ret, created_by: userEmail, photo_path: photoPath
+        description: 'Reported down on ' + when + '.' + (ret ? ' Expected back ' + ret + '.' : ''),
+        assigned_to: who, created_by: userEmail
       };
       let { error: oerr } = await client.from('work_orders').insert(orderRow);
       if (oerr && photoPath && /photo_path/i.test(oerr.message)) {
@@ -608,7 +611,7 @@ function openReportDown() {
         ({ error: oerr } = await client.from('work_orders').insert(row2));
       }
       if (oerr) { alert(oerr.message); return; }
-      const { error: rerr } = await client.from('rooms').update({ status: 'maintenance' }).eq('id', rid);
+      const { error: rerr } = await client.from('rooms').update({ status: 'maintenance', notes: reason, down_since: new Date().toISOString() }).eq('id', rid);
       if (rerr) { alert(rerr.message); return; }
       await logHistory({ property_id: pid, room_id: rid, room_number: rm.room_number,
         event_type: 'room_down', details: `Room reported down on ${when}: ${reason}${who ? ' — ' + who + ' on it' : ''}${ret ? ' — expected back ' + ret : ''}${photoNote}` });
