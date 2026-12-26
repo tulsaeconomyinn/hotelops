@@ -314,13 +314,13 @@ function viewRooms() {
     // the down entry was created; reason / due / assignee get own columns.
     const down = r.status !== 'available';
     const oo = down ? orders.find(o => o.room_id === r.id && o.status !== 'completed') : null;
-    const inLine = oo ? `<div class="room-in">In: ${fmtDate(oo.created_at)}</div>` : '';
+    const inLine = oo ? `<div class="room-in">Entered: ${fmtDateTime(oo.created_at)}</div>` : '';
     const dueCell = !oo ? '—' : (oo.expected_return_date ? `<span class="${isOverdue(oo) ? 'due-od' : ''}">${fmtDue(oo.expected_return_date)}${isOverdue(oo) ? ' ⚠️' : ''}</span>` : '—');
     return `
     <tr class="room-trow" data-room="${r.id}">
       <td><div class="room-num">Room ${esc(r.room_number)}</div><div class="room-prop">${esc(propName(r.property_id))}</div>${inLine}</td>
       <td><span class="badge ${down ? 'maintenance' : 'available'}">${down ? 'maintenance' : 'available'}</span></td>
-      <td class="rt-reason">${oo && oo.title ? esc(oo.title) : '—'}</td>
+      <td class="rt-reason">${oo && oo.title ? esc(oo.title) : '—'}${oo ? `<div class="room-in">${fmtDateTime(oo.created_at)}</div>` : ''}</td>
       <td>${dueCell}</td>
       <td>${oo ? esc(oo.assigned_to || 'Unassigned') : '—'}</td>
     </tr>`;
