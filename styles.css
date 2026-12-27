@@ -386,3 +386,17 @@ body {
   .access-all { color: #8FA39B; }
   #access-saved { color: #4ADE80 !important; }
 }
+
+/* Down-room aging / repeat offenders (2026-12-26) */
+.badge.age-amber { background: #fef3c7; color: #b45309; margin-left: 4px; }
+.badge.age-red { background: #dc2626; color: #fff; margin-left: 4px; }
+.badge.age-red::before { background: #fff; }
+.badge.age-unknown { background: #f3f4f6; color: #6b7280; margin-left: 4px; }
+.badge.repeat { background: #ffedd5; color: #9a3412; margin-left: 4px; }
+.alert-row { cursor: pointer; }
+.room-thumb { max-width: 72px; margin-top: 6px; display: block; }
+@media (prefers-color-scheme: dark) {
+  .badge.age-amber { background: rgba(251,191,36,.16); color: #FBBF24; }
+  .badge.age-unknown { background: #223028; color: #9DB0A6; }
+  .badge.repeat { background: rgba(251,146,60,.16); color: #FB923C; }
+}
