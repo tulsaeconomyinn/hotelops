@@ -4,7 +4,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_yqOFCrP8mBYm32x2cUYFYg_eHMDWB18';
 const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let userEmail = '';
-let properties = [], rooms = [], orders = [], historyRows = [];
+let properties = [], rooms = [], orders = [], historyRows = [], downHistory = [];
 let adminProfiles = null, adminLoading = false, adminError = '';
 let currentTab = 'overview';
 let f = { property: 'all', roomStatus: 'all', roomSearch: '', orderStatus: 'open', orderProperty: 'all', histProperty: 'all', histSearch: '' };
@@ -47,6 +47,50 @@ const fmtLastActive = ts => {
 };
 const fmtDue = d => { try { const p = String(d).split('-').map(Number); return new Date(p[0], p[1]-1, p[2]).toLocaleDateString([], {month:'short',day:'numeric'}); } catch(e){ return String(d || ''); } };
 const fmtMoney = n => '$' + (Number(n) || 0).toLocaleString([], { maximumFractionDigits: 2 });
+
+/* ---------- DOWN-ROOM AGING + REPEAT OFFENDERS (2026-12-26) ---------- */
+const downAgeDays = r => {
+  if (!r || r.status === 'available') return null;
+  const oo = orders.find(o => o.room_id === r.id && o.status !== 'completed');
+  const ts = r.down_since || (oo && oo.created_at);
+  if (!ts) return null;
+  const d = Math.floor((Date.now() - new Date(ts).getTime()) / 86400000);
+  return isNaN(d) ? null : Math.max(0, d);
+};
+const agingBadge = r => {
+  if (!r || r.status === 'available') return '';
+  const d = downAgeDays(r);
+  if (d == null) return ' <span class="badge age-unknown">Down ?d — no date</span>';
+  if (d >= 7) return ` <span class="badge age-red">Down ${d}d</span>`;
+  if (d >= 3) return ` <span class="badge age-amber">Down ${d}d</span>`;
+  return '';
+};
+const downCount90 = r => downHistory.filter(h =>
+  h.property_id === r.property_id && String(h.room_number) === String(r.room_number) &&
+  (h.event_type === 'room_down' || (h.event_type === 'status_change' && /to maintenance/i.test(h.details || '')))).length;
+const ordinal = n => n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+const repeatBadge = r => { const n = downCount90(r); return n >= 3 ? ` <span class="badge repeat">⚠ ${ordinal(n)} time down in 90d</span>` : ''; };
+function agingSection() {
+  const down = rooms.filter(r => r.status !== 'available');
+  const aged = down.filter(r => (downAgeDays(r) ?? -1) >= 3)
+    .sort((a, b) => downAgeDays(b) - downAgeDays(a));
+  const unknown = down.filter(r => downAgeDays(r) == null);
+  const repeats = rooms.filter(r => downCount90(r) >= 3)
+    .sort((a, b) => downCount90(b) - downCount90(a));
+  if (!aged.length && !unknown.length && !repeats.length) return '';
+  const row = (r, extra) => `<div class="spend-row alert-row" data-alert-room="${r.id}" data-alert-prop="${r.property_id}"><span>Room ${esc(r.room_number)} · ${esc(propName(r.property_id))}${r.notes ? `<br><small style="color:#64748b">${esc(r.notes)}</small>` : ''}</span><span style="text-align:right">${extra}</span></div>`;
+  let html = '';
+  if (aged.length || unknown.length) {
+    html += `<div class="card alert-card"><div class="prop-name">⏰ Down a while</div><div class="spend-rows">` +
+      aged.map(r => row(r, agingBadge(r))).join('') +
+      unknown.map(r => row(r, agingBadge(r))).join('') + `</div></div>`;
+  }
+  if (repeats.length) {
+    html += `<div class="card alert-card"><div class="prop-name">⚠ Repeat offenders (90 days)</div><div class="spend-rows">` +
+      repeats.map(r => row(r, repeatBadge(r))).join('') + `</div></div>`;
+  }
+  return html;
+}
 
 /* ---------- PHOTOS (Supabase Storage, bucket 'work-order-photos') ---------- */
 /* Bucket is private; photos are shown via short-lived signed URLs.
@@ -223,17 +267,21 @@ function changePassword() {
 async function loadAll() {
   const content = $('tab-content');
   content.innerHTML = '<div class="loading">Loading…</div>';
-  const [p, r, o, h] = await Promise.all([
+  const since90 = new Date(Date.now() - 90 * 86400000).toISOString();
+  const [p, r, o, h, dh] = await Promise.all([
     client.from('properties').select('*').order('name'),
     client.from('rooms').select('*').order('room_number'),
     client.from('work_orders').select('*').order('created_at', { ascending: false }),
-    client.from('room_history').select('*').order('created_at', { ascending: false }).limit(300)
+    client.from('room_history').select('*').order('created_at', { ascending: false }).limit(300),
+    client.from('room_history').select('property_id, room_number, event_type, details, created_at')
+      .in('event_type', ['room_down', 'status_change']).gte('created_at', since90)
+      .order('created_at', { ascending: false }).limit(2000)
   ]);
   if (p.error || r.error || o.error || h.error) {
     content.innerHTML = '<div class="empty">Could not load data. Tap ↻ to retry.<br><small>' + esc((p.error||r.error||o.error||h.error).message) + '</small></div>';
     return;
   }
-  properties = p.data; rooms = r.data; orders = o.data; historyRows = h.data;
+  properties = p.data; rooms = r.data; orders = o.data; historyRows = h.data; downHistory = (dh && !dh.error && dh.data) || [];
   adminProfiles = null;
   if (currentTab === 'admin' && isAdmin()) loadAdminProfiles();
   const ht = $('header-title');
@@ -291,7 +339,7 @@ function viewOverview() {
     </div>`;
   const headName = isAdmin() ? 'Portfolio' : (scopedProp() ? esc(propName(scopedProp())) : 'My hotels');
   return `<div class="section-head"><h2>${headName}</h2></div>
-    <button class="btn-primary report-down-btn" id="report-down-btn">🚨 Report room down</button>` + kpis + repairSpendSection() + properties.map(p => {
+    <button class="btn-primary report-down-btn" id="report-down-btn">🚨 Report room down</button>` + kpis + agingSection() + repairSpendSection() + properties.map(p => {
     const pr = rooms.filter(r => r.property_id === p.id);
     const pavail = pr.filter(r => r.status === 'available').length;
     const pout = pr.filter(r => r.status !== 'available').length;
@@ -335,8 +383,8 @@ function viewRooms() {
     return `
     <tr class="room-trow" data-room="${r.id}">
       <td><div class="room-num">Room ${esc(r.room_number)}</div><div class="room-prop">${esc(propName(r.property_id))}</div>${inLine}</td>
-      <td><span class="badge ${down ? 'maintenance' : 'available'}">${down ? 'maintenance' : 'available'}</span></td>
-      <td class="rt-reason">${oo && oo.title ? esc(oo.title) : (r.notes ? esc(r.notes) : '—')}${enteredAt ? `<div class="room-in">${fmtDateTime(enteredAt)}</div>` : ''}</td>
+      <td><span class="badge ${down ? 'maintenance' : 'available'}">${down ? 'maintenance' : 'available'}</span>${down ? agingBadge(r) + repeatBadge(r) : ''}</td>
+      <td class="rt-reason">${oo && oo.title ? esc(oo.title) : (r.notes ? esc(r.notes) : '—')}${enteredAt ? `<div class="room-in">${fmtDateTime(enteredAt)}</div>` : ''}${oo && oo.photo_path ? `<img class="order-thumb room-thumb" data-photo="${esc(oo.photo_path)}" style="display:none" alt="Room photo">` : ''}</td>
       <td>${dueCell}</td>
       <td>${oo ? esc(oo.assigned_to || 'Unassigned') : '—'}</td>
     </tr>`;
@@ -380,11 +428,12 @@ function openRoomModal(roomId) {
     </div>`).join('')}` : '';
   openModal(`
     <h3>Room ${esc(r.room_number)} <small style="color:#64748b">· ${esc(propName(r.property_id))}</small></h3>
-    ${r.status !== 'available' && r.down_since ? `<p style="font-size:13px;color:#64748b;margin:0 0 8px">Entered: ${fmtDateTime(r.down_since)}</p>` : ''}
+    ${r.status !== 'available' ? `<p style="font-size:13px;color:#64748b;margin:0 0 8px">${r.down_since ? 'Entered: ' + fmtDateTime(r.down_since) : ''}${agingBadge(r)}${repeatBadge(r)}</p>` : (repeatBadge(r) ? `<p style="margin:0 0 8px">${repeatBadge(r)}</p>` : '')}
     <label>Room number<input id="room-num" value="${esc(r.room_number)}" autocomplete="off"></label>
     <label>Status</label>
     <div class="status-btns">${stBtns}</div>
     <label>Notes<textarea id="room-notes" placeholder="e.g. waiting on parts…">${esc(r.notes || '')}</textarea></label>
+    <label>Photo (optional, when marking down)<input type="file" id="room-photo" accept="image/*" capture="environment"></label>
     ${orderSection}
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
@@ -412,6 +461,27 @@ function openRoomModal(roomId) {
       : (r.status === 'available' || notes !== (r.notes || '') || !r.down_since ? new Date().toISOString() : r.down_since);
     const { error } = await client.from('rooms').update({ status: newStatus, notes: notes || null, room_number: newNum, down_since: downSince }).eq('id', r.id);
     if (error) { alert(error.message); return; }
+    // Optional photo when marking down: attach to a work order (existing
+    // open one for this room, else create one). Never blocks the save.
+    const photoFile = $('room-photo').files && $('room-photo').files[0];
+    if (photoFile && newStatus !== 'available') {
+      const photoPath = await uploadReportPhoto(photoFile, r.property_id);
+      if (!photoPath) alert('Room saved. Note: the photo could not be uploaded.');
+      else {
+        const open = orders.find(o => o.room_id === r.id && o.status !== 'completed');
+        if (open) {
+          const { error: pe } = await client.from('work_orders').update({ photo_path: photoPath }).eq('id', open.id);
+          if (pe) alert('Room saved. Note: photo uploaded but could not be attached.');
+        } else {
+          const row = { property_id: r.property_id, room_id: r.id, title: notes || 'Room down',
+            status: 'open', priority: 'medium', description: 'Reported down from room popup.',
+            assigned_to: null, created_by: userEmail, photo_path: photoPath };
+          let { error: pe } = await client.from('work_orders').insert(row);
+          if (pe && /photo_path/i.test(pe.message)) { const { photo_path: _d, ...r2 } = row; ({ error: pe } = await client.from('work_orders').insert(r2)); }
+          if (pe) alert('Room saved. Note: photo could not be attached (' + pe.message + ').');
+        }
+      }
+    }
     if (newStatus !== r.status) {
       await logHistory({ property_id: r.property_id, room_id: r.id, room_number: newNum,
         event_type: 'status_change', details: `Status changed from ${r.status} to ${newStatus}${notes ? ': ' + notes : ''}` });
@@ -618,7 +688,7 @@ function openReportDown() {
       const orderRow = {
         property_id: pid, room_id: rid, title: reason, status: 'open', priority: 'medium',
         description: 'Reported down on ' + when + '.' + (ret ? ' Expected back ' + ret + '.' : ''),
-        assigned_to: who, created_by: userEmail
+        assigned_to: who, created_by: userEmail, photo_path: photoPath
       };
       let { error: oerr } = await client.from('work_orders').insert(orderRow);
       if (oerr && photoPath && /photo_path/i.test(oerr.message)) {
@@ -1048,6 +1118,9 @@ function bindView() {
     if (!url) return;
     img.src = url; img.style.display = '';
     img.onclick = e => { e.stopPropagation(); openPhotoModal(url); };
+  });
+  document.querySelectorAll('[data-alert-room]').forEach(el => el.onclick = () => {
+    f.property = el.dataset.alertProp; f.roomStatus = 'maintenance'; f.roomSearch = ''; switchTab('rooms');
   });
   document.querySelectorAll('.team-row').forEach(r => r.onclick = () => {
     switchTab('rooms');
