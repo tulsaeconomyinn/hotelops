@@ -458,7 +458,7 @@ function openRoomModal(roomId) {
     const newNum = $('room-num').value.trim();
     if (!newNum) { alert('Room number cannot be empty.'); return; }
     const downSince = newStatus === 'available' ? null
-      : (r.status === 'available' || notes !== (r.notes || '') || !r.down_since ? new Date().toISOString() : r.down_since);
+      : (r.status === 'available' || !r.down_since ? new Date().toISOString() : r.down_since);
     const { error } = await client.from('rooms').update({ status: newStatus, notes: notes || null, room_number: newNum, down_since: downSince }).eq('id', r.id);
     if (error) { alert(error.message); return; }
     // Optional photo when marking down: attach to a work order (existing
@@ -485,6 +485,10 @@ function openRoomModal(roomId) {
     if (newStatus !== r.status) {
       await logHistory({ property_id: r.property_id, room_id: r.id, room_number: newNum,
         event_type: 'status_change', details: `Status changed from ${r.status} to ${newStatus}${notes ? ': ' + notes : ''}` });
+    }
+    if (newStatus === r.status && notes !== (r.notes || '')) {
+      await logHistory({ property_id: r.property_id, room_id: r.id, room_number: newNum,
+        event_type: 'notes_updated', details: `Notes updated: ${notes || '(cleared)'}` });
     }
     if (newNum !== r.room_number) {
       await logHistory({ property_id: r.property_id, room_id: r.id, room_number: newNum,
@@ -697,7 +701,8 @@ function openReportDown() {
         ({ error: oerr } = await client.from('work_orders').insert(row2));
       }
       if (oerr) { alert(oerr.message); return; }
-      const { error: rerr } = await client.from('rooms').update({ status: 'maintenance', notes: reason, down_since: new Date().toISOString() }).eq('id', rid);
+      const downTs = when === todayISO() ? new Date().toISOString() : new Date(when + 'T12:00:00').toISOString();
+      const { error: rerr } = await client.from('rooms').update({ status: 'maintenance', notes: reason, down_since: downTs }).eq('id', rid);
       if (rerr) { alert(rerr.message); return; }
       await logHistory({ property_id: pid, room_id: rid, room_number: rm.room_number,
         event_type: 'room_down', details: `Room reported down on ${when}: ${reason}${who ? ' — ' + who + ' on it' : ''}${ret ? ' — expected back ' + ret : ''}${photoNote}` });
