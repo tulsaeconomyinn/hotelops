@@ -158,7 +158,7 @@ function showRecovery() {
 }
 
 async function init() {
-  client.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') showRecovery(); });
+  client.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') showRecovery(); else if (event === 'SIGNED_OUT' && !$('app-view').classList.contains('hidden')) location.reload(); });
   const hasRecoveryCode = new URLSearchParams(location.search).get('code') || location.hash.includes('type=recovery');
   const { data } = await client.auth.getSession();
   if (hasRecoveryCode) { /* wait for PASSWORD_RECOVERY event */ }
@@ -692,7 +692,7 @@ function openReportDown() {
       const orderRow = {
         property_id: pid, room_id: rid, title: reason, status: 'open', priority: 'medium',
         description: 'Reported down on ' + when + '.' + (ret ? ' Expected back ' + ret + '.' : ''),
-        assigned_to: who, created_by: userEmail, photo_path: photoPath
+        assigned_to: who, created_by: userEmail, expected_return_date: ret, photo_path: photoPath
       };
       let { error: oerr } = await client.from('work_orders').insert(orderRow);
       if (oerr && photoPath && /photo_path/i.test(oerr.message)) {
@@ -895,10 +895,10 @@ async function createManagerAccount() {
     resBox.classList.remove('hidden');
     resBox.innerHTML = `<div class="info-box" style="margin-top:0">
       <strong>✅ Account created.</strong> Login details were emailed to ${esc(email)}.<br><br>
-      Temporary password (shown once):<br>
+      Password:<br>
       <code id="am-temp" class="am-temp">${esc(out.tempPassword)}</code><br>
       <button class="btn-secondary btn-small" id="am-copy" style="margin-top:8px">📋 Copy password</button><br>
-      <small style="color:#64748b">Tell them to change it after their first sign-in (top-right menu → Change password).</small>
+      
     </div>`;
     $('am-copy').onclick = async () => {
       const pw = $('am-temp').textContent;
