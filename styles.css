@@ -136,6 +136,10 @@ body {
 .kpi-num.warn { color: #d97706; }
 .kpi-num.bad { color: #dc2626; }
 .kpi-cap { font-size: 11px; color: #6b7280; }
+.kpi-link { position: relative; display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.kpi-link:active { transform: scale(.985); opacity: .85; }
+.kpi-link:focus-visible { outline: 2px solid #1E5B44; outline-offset: 2px; }
+.kpi-chev { position: absolute; top: 10px; right: 14px; font-size: 20px; line-height: 1; color: #9ca3af; }
 .pbar { height: 8px; background: #f0f0ee; border-radius: 6px; overflow: hidden; margin: 10px 0 6px; }
 .pbar-fill { height: 100%; background: #1E5B44; border-radius: 6px; }
 .prop-sub { font-size: 12px; color: #6b7280; margin-bottom: 10px; font-weight: 600; }
