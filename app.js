@@ -282,7 +282,9 @@ async function loadAll() {
   const content = $('tab-content');
   content.innerHTML = '<div class="loading">Loading…</div>';
   const since90 = new Date(Date.now() - 90 * 86400000).toISOString();
-  const [p, r, o, h, dh] = await Promise.all([
+  let p, r, o, h, dh;
+  try {
+  [p, r, o, h, dh] = await Promise.all([
     client.from('properties').select('*').order('name'),
     client.from('rooms').select('*').order('room_number'),
     client.from('work_orders').select('*').order('created_at', { ascending: false }),
@@ -291,6 +293,10 @@ async function loadAll() {
       .in('event_type', ['room_down', 'status_change']).gte('created_at', since90)
       .order('created_at', { ascending: false }).limit(2000)
   ]);
+  } catch (e) {
+    content.innerHTML = '<div class="empty">Could not load data. Check connection and tap \u21bb to retry.</div>';
+    return;
+  }
   if (p.error || r.error || o.error || h.error) {
     content.innerHTML = '<div class="empty">Could not load data. Tap ↻ to retry.<br><small>' + esc((p.error||r.error||o.error||h.error).message) + '</small></div>';
     return;
@@ -698,7 +704,7 @@ function openReportDown() {
     let photoNote = '';
     try {
       // Self-correcting room numbers: find the typed room, or ask before creating it.
-      let rm = rooms.find(r => r.property_id === pid && r.room_number.trim() === roomNum);
+      let rm = rooms.find(r => r.property_id === pid && String(r.room_number).trim().toLowerCase() === roomNum.toLowerCase());
       if (!rm) {
         if (!confirm(`Room ${roomNum} isn't in the system for this hotel. Add it as a new room?`)) {
           btn.textContent = 'Report it'; btn.disabled = false;
