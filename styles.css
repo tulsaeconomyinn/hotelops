@@ -99,7 +99,7 @@ body {
 }
 .tab {
   flex: 1; border: none; background: none; padding: 10px 4px 8px;
-  font-size: 20px; color: #9ca3af; cursor: pointer;
+  font-size: 20px; color: #6b7280; cursor: pointer;
   display: flex; flex-direction: column; align-items: center; gap: 2px;
 }
 .tab span { font-size: 11px; font-weight: 600; }
@@ -135,7 +135,7 @@ body {
 .kpi-num.good { color: #1E5B44; }
 .kpi-num.warn { color: #d97706; }
 .kpi-num.bad { color: #dc2626; }
-.kpi-cap { font-size: 11px; color: #9ca3af; }
+.kpi-cap { font-size: 11px; color: #6b7280; }
 .pbar { height: 8px; background: #f0f0ee; border-radius: 6px; overflow: hidden; margin: 10px 0 6px; }
 .pbar-fill { height: 100%; background: #1E5B44; border-radius: 6px; }
 .prop-sub { font-size: 12px; color: #6b7280; margin-bottom: 10px; font-weight: 600; }
@@ -144,7 +144,7 @@ body {
 .filter-bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .filter-bar select, .filter-bar input[type="search"] {
   padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 12px;
-  font-size: 14px; background: #fff; flex: 1; min-width: 120px;
+  font-size: 16px; background: #fff; flex: 1; min-width: 120px;
 }
 .chips { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .chip {
@@ -176,7 +176,7 @@ body {
 .room-in { font-size: 12px; color: #6b7280; margin-top: 2px; }
 .modal-order { border: 1px solid #e5e7eb; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
 .rooms-table .due-od { color: #dc2626; font-weight: 700; }
-.rt-reason { max-width: 240px; }
+.rt-reason { max-width: 240px; overflow-wrap: anywhere; }
 .badge {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 20px;
   font-size: 12px; font-weight: 700;
@@ -219,9 +219,9 @@ body {
 .hist-row { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
 .hist-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .hist-room { font-weight: 800; }
-.hist-time { font-size: 11px; color: #9ca3af; }
+.hist-time { font-size: 11px; color: #6b7280; }
 .hist-details { font-size: 13px; color: #4b5563; }
-.hist-by { font-size: 11px; color: #9ca3af; margin-top: 4px; }
+.hist-by { font-size: 11px; color: #6b7280; margin-top: 4px; }
 
 /* MODAL */
 .modal-overlay {
@@ -238,7 +238,7 @@ body {
 .modal h3 { margin: 0 0 14px; font-size: 19px; font-weight: 800; letter-spacing: -0.3px; }
 .modal label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 10px; }
 .modal input, .modal select, .modal textarea {
-  width: 100%; margin-top: 6px; padding: 11px 12px; font-size: 15px;
+  width: 100%; margin-top: 6px; padding: 11px 12px; font-size: 16px;
   border: 1px solid #d1d5db; border-radius: 12px; font-family: inherit;
 }
 .modal input:focus, .modal select:focus, .modal textarea:focus { outline: none; border-color: #1E5B44; box-shadow: 0 0 0 3px rgba(30,91,68,.12); }
@@ -249,7 +249,7 @@ body {
 .status-btns .chip { flex: 1; text-align: center; }
 
 /* MISC */
-.empty { text-align: center; color: #9ca3af; padding: 40px 20px; font-size: 14px; }
+.empty { text-align: center; color: #6b7280; padding: 40px 20px; font-size: 14px; }
 .fab {
   position: fixed; right: 18px; bottom: 92px; z-index: 25;
   width: 56px; height: 56px; border-radius: 50%; border: none;
@@ -259,7 +259,7 @@ body {
 .fab:active { background: #16332D; }
 .export-row { display: flex; gap: 10px; margin-bottom: 16px; }
 .export-row .btn-secondary { flex: 1; }
-.loading { text-align: center; color: #9ca3af; padding: 40px; }
+.loading { text-align: center; color: #6b7280; padding: 40px; }
 
 /* SCOPED MANAGER VIEW */
 .header-prop { font-size: 14px; font-weight: 600; opacity: .85; }
@@ -399,4 +399,14 @@ body {
   .badge.age-amber { background: rgba(251,191,36,.16); color: #FBBF24; }
   .badge.age-unknown { background: #223028; color: #9DB0A6; }
   .badge.repeat { background: rgba(251,146,60,.16); color: #FB923C; }
+}
+
+/* v22 audit: print + long-text safety */
+.hist-details, .order-title, .team-name, .prop-name { overflow-wrap: anywhere; }
+@media print {
+  .tab-bar, .fab, .app-header, .filter-bar, .chips, .export-row,
+  .report-down-btn, .section-head .btn-secondary { display: none !important; }
+  body { padding-bottom: 0; background: #fff; color: #000; }
+  #tab-content { max-width: none; }
+  .card, .table-wrap { box-shadow: none; break-inside: avoid; }
 }
