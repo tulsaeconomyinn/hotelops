@@ -354,9 +354,9 @@ function viewOverview() {
   const od = orders.filter(o => isOverdue(o)).length;
   const kpis = `
     <div class="kpi-grid">
-      <div class="kpi-card"><div class="kpi-label">Total rooms</div><div class="kpi-num">${total}</div><div class="kpi-cap">${properties.length > 1 ? 'Across ' + properties.length + ' properties' : esc(propName(scopedProp()))}</div></div>
-      <div class="kpi-card"><div class="kpi-label">Available</div><div class="kpi-num good">${avail}</div><div class="kpi-cap">${total ? Math.floor(avail / total * 100) : 0}% ready to sell</div></div>
-      <div class="kpi-card"><div class="kpi-label">Out of service</div><div class="kpi-num ${out ? 'warn' : ''}">${out}</div><div class="kpi-cap">Needs work</div></div>
+      <button type="button" class="kpi-card kpi-link" data-kpi="all" aria-label="View all rooms"><span class="kpi-chev" aria-hidden="true">›</span><div class="kpi-label">Total rooms</div><div class="kpi-num">${total}</div><div class="kpi-cap">${properties.length > 1 ? 'Across ' + properties.length + ' properties' : esc(propName(scopedProp()))}</div></button>
+      <button type="button" class="kpi-card kpi-link" data-kpi="available" aria-label="View available rooms"><span class="kpi-chev" aria-hidden="true">›</span><div class="kpi-label">Available</div><div class="kpi-num good">${avail}</div><div class="kpi-cap">${total ? Math.floor(avail / total * 100) : 0}% ready to sell</div></button>
+      <button type="button" class="kpi-card kpi-link" data-kpi="maintenance" aria-label="View out of service rooms"><span class="kpi-chev" aria-hidden="true">›</span><div class="kpi-label">Out of service</div><div class="kpi-num ${out ? 'warn' : ''}">${out}</div><div class="kpi-cap">Needs work</div></button>
     </div>`;
   const headName = isAdmin() ? 'Portfolio' : (scopedProp() ? esc(propName(scopedProp())) : 'My hotels');
   return `<div class="section-head"><h2>${headName}</h2></div>
@@ -1117,6 +1117,9 @@ window.closeModal = closeModal;
 
 /* ---------- EVENT BINDING ---------- */
 function bindView() {
+  document.querySelectorAll('[data-kpi]').forEach(c => c.onclick = () => {
+    f.property = scopedProp() || 'all'; f.roomStatus = c.dataset.kpi; f.roomSearch = ''; switchTab('rooms');
+  });
   document.querySelectorAll('.prop-card').forEach(c => c.onclick = () => {
     f.property = c.dataset.prop; f.roomStatus = 'all'; f.roomSearch = ''; switchTab('rooms');
   });
