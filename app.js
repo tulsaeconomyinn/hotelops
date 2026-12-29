@@ -1,7 +1,7 @@
 /* HotelOps — Supabase-backed app */
 const SUPABASE_URL = 'https://vjaibkfckxauoxdsojfn.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_yqOFCrP8mBYm32x2cUYFYg_eHMDWB18';
-const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const client = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 let userEmail = '';
 let properties = [], rooms = [], orders = [], historyRows = [], downHistory = [];
@@ -27,7 +27,7 @@ const allPropsLabel = () => isAdmin() ? 'All properties' : 'All my hotels';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const todayISO = () => new Date().toISOString().slice(0, 10);
+const todayISO = () => { const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const isOverdue = o => o.expected_return_date && o.expected_return_date < todayISO() && o.status !== 'completed';
 const propName = id => { const p = properties.find(p => p.id === id); return p ? p.name : '—'; };
 const roomLabel = o => { const r = rooms.find(r => r.id === o.room_id); return r ? 'Room ' + r.room_number : ''; };
@@ -45,7 +45,7 @@ const fmtLastActive = ts => {
     return fmtDateTime(ts);
   } catch(e){ return 'Never'; }
 };
-const fmtDue = d => { try { const p = String(d).split('-').map(Number); return new Date(p[0], p[1]-1, p[2]).toLocaleDateString([], {month:'short',day:'numeric'}); } catch(e){ return String(d || ''); } };
+const fmtDue = d => { const p = String(d||'').split('-').map(Number); if (p.length!==3 || p.some(isNaN)) return String(d||''); const dt=new Date(p[0],p[1]-1,p[2]); return isNaN(dt) ? String(d||'') : dt.toLocaleDateString([], {month:'short',day:'numeric'}); };
 const fmtMoney = n => '$' + (Number(n) || 0).toLocaleString([], { maximumFractionDigits: 2 });
 
 /* ---------- DOWN-ROOM AGING + REPEAT OFFENDERS (2026-12-26) ---------- */
@@ -54,8 +54,9 @@ const downAgeDays = r => {
   const oo = orders.find(o => o.room_id === r.id && o.status !== 'completed');
   const ts = r.down_since || (oo && oo.created_at);
   if (!ts) return null;
-  const d = Math.floor((Date.now() - new Date(ts).getTime()) / 86400000);
-  return isNaN(d) ? null : Math.max(0, d);
+  const then = new Date(ts); if (isNaN(then)) return null;
+  const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  return Math.max(0, Math.round((day(new Date()) - day(then)) / 86400000));
 };
 const agingBadge = r => {
   if (!r || r.status === 'available') return '';
@@ -108,6 +109,13 @@ async function signedPhotoUrl(path) {
     return data.signedUrl;
   } catch (e) { return null; }
 }
+function photoProblem(file) {
+  if (!file) return null;
+  if (file.size > 15*1024*1024) return 'photo is over 15 MB';
+  if (file.type && !file.type.startsWith('image/')) return 'that file is not an image';
+  if (/heic|heif/i.test(file.type||'') || /\.(heic|heif)$/i.test(file.name||'')) return 'HEIC photos do not display in the app — use JPG/PNG';
+  return null;
+}
 async function uploadReportPhoto(file, pid) {
   try {
     const ext = ((file.name || '').split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
@@ -129,10 +137,10 @@ function openPhotoModal(url) {
 /* ---------- REPAIR SPEND (this month, from completed orders' cost) ---------- */
 function repairSpendSection() {
   const now = new Date();
-  const ym = now.toISOString().slice(0, 7);
+  const ym = now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0');
   const monthLabel = now.toLocaleString([], { month: 'long' });
   const done = orders.filter(o => o.status === 'completed' && o.completed_at &&
-    o.completed_at.slice(0, 7) === ym && (Number(o.cost) || 0) > 0);
+    (d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'))(new Date(o.completed_at)) === ym && (Number(o.cost) || 0) > 0);
   const total = done.reduce((s, o) => s + (Number(o.cost) || 0), 0);
   if (!total) return '';
   const props = properties; // RLS already limits this to the viewer's hotels
@@ -158,6 +166,7 @@ function showRecovery() {
 }
 
 async function init() {
+  if (!client) { $('login-view').classList.remove('hidden'); const e=$('login-error'); e.textContent='Could not load the app library — check your connection and refresh.'; e.classList.remove('hidden'); return; }
   client.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') showRecovery(); else if (event === 'SIGNED_OUT' && !$('app-view').classList.contains('hidden')) location.reload(); });
   const hasRecoveryCode = new URLSearchParams(location.search).get('code') || location.hash.includes('type=recovery');
   const { data } = await client.auth.getSession();
@@ -181,9 +190,10 @@ async function doLogin() {
   const email = $('login-email').value.trim(), password = $('login-password').value;
   const errBox = $('login-error');
   errBox.classList.add('hidden');
+  if ($('login-btn').disabled) return; $('login-btn').disabled = true;
   $('login-btn').textContent = 'Signing in…';
   const { data, error } = await client.auth.signInWithPassword({ email, password });
-  $('login-btn').textContent = 'Sign in';
+  $('login-btn').textContent = 'Sign in'; $('login-btn').disabled = false;
   if (error) { errBox.textContent = error.message; errBox.classList.remove('hidden'); return; }
   await enterApp(data.user.email, data.user.id);
 }
@@ -193,9 +203,10 @@ async function doForgotPassword() {
   const errBox = $('login-error'), infoBox = $('login-info');
   errBox.classList.add('hidden'); infoBox.classList.add('hidden');
   if (!email) { errBox.textContent = 'Type your email above first.'; errBox.classList.remove('hidden'); return; }
+  if ($('forgot-btn').disabled) return; $('forgot-btn').disabled = true;
   $('forgot-btn').textContent = 'Sending…';
   const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: APP_URL });
-  $('forgot-btn').textContent = 'Forgot password?';
+  $('forgot-btn').textContent = 'Forgot password?'; $('forgot-btn').disabled = false;
   if (error) { errBox.textContent = error.message; errBox.classList.remove('hidden'); return; }
   infoBox.textContent = 'Reset link sent — check your email (including spam).';
   infoBox.classList.remove('hidden');
@@ -207,9 +218,10 @@ async function doRecoverySave() {
   errBox.classList.add('hidden');
   if (pw.length < 6) { errBox.textContent = 'Password must be at least 6 characters.'; errBox.classList.remove('hidden'); return; }
   if (pw !== confirm) { errBox.textContent = 'Passwords do not match.'; errBox.classList.remove('hidden'); return; }
+  if ($('recovery-btn').disabled) return; $('recovery-btn').disabled = true;
   $('recovery-btn').textContent = 'Saving…';
   const { error } = await client.auth.updateUser({ password: pw });
-  $('recovery-btn').textContent = 'Save new password';
+  $('recovery-btn').textContent = 'Save new password'; $('recovery-btn').disabled = false;
   if (error) { errBox.textContent = error.message; errBox.classList.remove('hidden'); return; }
   await client.auth.signOut();
   location.reload();
@@ -256,9 +268,11 @@ function changePassword() {
       <button class="btn-primary" id="npw-save">Save</button>
     </div>`);
   $('npw-save').onclick = async () => {
+    if ($('npw-save').disabled) return; $('npw-save').disabled = true;
     const pw = $('npw').value;
-    if (pw.length < 6) { alert('Password must be at least 6 characters.'); return; }
+    if (pw.length < 6) { $('npw-save').disabled = false; alert('Password must be at least 6 characters.'); return; }
     const { error } = await client.auth.updateUser({ password: pw });
+    $('npw-save').disabled = false;
     if (error) alert(error.message); else { alert('Password updated.'); closeModal(); }
   };
 }
@@ -298,10 +312,11 @@ async function loadAll() {
 }
 
 async function logHistory({ property_id, room_id, room_number, event_type, details }) {
-  await client.from('room_history').insert({
+  const { error } = await client.from('room_history').insert({
     property_id, room_id: room_id || null, room_number: room_number || null,
     event_type, details, created_by: userEmail
   });
+  if (error) console.warn('History not saved:', error.message);
 }
 
 /* ---------- NAV ---------- */
@@ -362,14 +377,14 @@ function viewOverview() {
 /* ---------- ROOMS ---------- */
 function viewRooms() {
   const propSel = canPickProp()
-    ? `<select id="f-property">${['<option value="all">' + allPropsLabel() + '</option>'].concat(properties.map(p => `<option value="${p.id}" ${f.property === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)).join('')}</select>`
+    ? `<select id="f-property" aria-label="Property">${['<option value="all">' + allPropsLabel() + '</option>'].concat(properties.map(p => `<option value="${p.id}" ${f.property === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)).join('')}</select>`
     : '';
   const chips = ['all', 'available', 'maintenance'].map(s =>
     `<button class="chip ${f.roomStatus === s ? 'active' : ''}" data-rs="${s}">${s === 'all' ? 'All' : s[0].toUpperCase() + s.slice(1)}</button>`).join('');
   let list = rooms.filter(r =>
     (f.property === 'all' || r.property_id === f.property) &&
     (f.roomStatus === 'all' || (f.roomStatus === 'maintenance' ? r.status !== 'available' : r.status === f.roomStatus)) &&
-    (!f.roomSearch || r.room_number.toLowerCase().includes(f.roomSearch.toLowerCase())));
+    (!f.roomSearch || String(r.room_number).toLowerCase().includes(f.roomSearch.toLowerCase())));
   // sort: non-available first, then room number
   list.sort((a, b) => (a.status === 'available') - (b.status === 'available') || a.room_number.localeCompare(b.room_number, undefined, { numeric: true }));
   const rows = list.map(r => {
@@ -393,7 +408,7 @@ function viewRooms() {
   return `
     <div class="section-head"><h2>Rooms Status</h2><div style="display:flex;gap:8px"><button class="btn-secondary btn-small" id="new-order-btn">+ New order</button><button class="btn-secondary btn-small" id="fix-rooms-btn">Fix room list</button><button class="btn-secondary btn-small" id="add-room-btn">+ Add room</button></div></div>
     <div class="filter-bar">${propSel}
-    <input type="search" id="f-search" placeholder="Search room #" value="${esc(f.roomSearch)}"></div>
+    <input type="search" id="f-search" aria-label="Search room number" placeholder="Search room #" value="${esc(f.roomSearch)}"></div>
     <div class="chips">${chips}</div>
     ${table}
     <button class="fab" id="fab-room">+</button>`;
@@ -418,7 +433,7 @@ function openRoomModal(roomId) {
     ${roomOrders.map(o => `
     <div class="modal-order">
       <div class="order-title" style="font-size:14px">${esc(o.title)} ${isOverdue(o) ? '<span class="badge overdue">OVERDUE</span>' : ''}</div>
-      <div class="order-meta">👤 ${esc(o.assigned_to || 'Unassigned')}${o.expected_return_date ? ' · 📅 Due: ' + esc(fmtDue(o.expected_return_date)) : ''} · <span class="badge ${o.status}">${o.status.replace('_', ' ')}</span></div>
+      <div class="order-meta">👤 ${esc(o.assigned_to || 'Unassigned')}${o.expected_return_date ? ' · 📅 Due: ' + esc(fmtDue(o.expected_return_date)) : ''} · <span class="badge ${esc(o.status)}">${o.status.replace('_', ' ')}</span></div>
       ${o.description ? `<div style="font-size:13px;color:#475569">${esc(o.description)}</div>` : ''}
       ${o.photo_path ? `<img class="order-thumb" data-photo="${esc(o.photo_path)}" style="display:none" alt="Work order photo">` : ''}
       <div class="order-actions">
@@ -429,10 +444,10 @@ function openRoomModal(roomId) {
   openModal(`
     <h3>Room ${esc(r.room_number)} <small style="color:#64748b">· ${esc(propName(r.property_id))}</small></h3>
     ${r.status !== 'available' ? `<p style="font-size:13px;color:#64748b;margin:0 0 8px">${r.down_since ? 'Entered: ' + fmtDateTime(r.down_since) : ''}${agingBadge(r)}${repeatBadge(r)}</p>` : (repeatBadge(r) ? `<p style="margin:0 0 8px">${repeatBadge(r)}</p>` : '')}
-    <label>Room number<input id="room-num" value="${esc(r.room_number)}" autocomplete="off"></label>
+    <label>Room number<input id="room-num" maxlength="20" value="${esc(r.room_number)}" autocomplete="off"></label>
     <label>Status</label>
     <div class="status-btns">${stBtns}</div>
-    <label>Notes<textarea id="room-notes" placeholder="e.g. waiting on parts…">${esc(r.notes || '')}</textarea></label>
+    <label>Notes<textarea id="room-notes" maxlength="1000" placeholder="e.g. waiting on parts…">${esc(r.notes || '')}</textarea></label>
     <label>Photo (optional, when marking down)<input type="file" id="room-photo" accept="image/*" capture="environment"></label>
     ${orderSection}
     <div class="modal-actions">
@@ -441,7 +456,7 @@ function openRoomModal(roomId) {
     </div>
     ${(isAdmin() || !hasHistory) ? '<button class="btn-secondary btn-danger" id="room-del" style="width:100%;margin-top:10px">Delete room</button>' : ''}`);
   let newStatus = curStatus;
-  document.querySelectorAll('[data-mstart]').forEach(b => b.onclick = async () => { const id = b.dataset.mstart; closeModal(); await moveOrder(id, 'in_progress'); });
+  document.querySelectorAll('[data-mstart]').forEach(b => b.onclick = async () => { if (b.disabled) return; b.disabled = true; const id = b.dataset.mstart; closeModal(); await moveOrder(id, 'in_progress'); });
   document.querySelectorAll('[data-mcomplete]').forEach(b => b.onclick = () => openCompleteOrder(b.dataset.mcomplete));
   document.querySelectorAll('.modal-order img[data-photo]').forEach(async img => {
     const url = await signedPhotoUrl(img.dataset.photo);
@@ -454,17 +469,23 @@ function openRoomModal(roomId) {
     document.querySelectorAll('[data-setst]').forEach(x => x.classList.toggle('active', x === b));
   });
   $('room-save').onclick = async () => {
+    if ($('room-save').disabled) return;
     const notes = $('room-notes').value.trim();
     const newNum = $('room-num').value.trim();
     if (!newNum) { alert('Room number cannot be empty.'); return; }
+    if (rooms.some(x => x.id !== r.id && x.property_id === r.property_id && String(x.room_number).trim().toLowerCase() === newNum.toLowerCase())) {
+      alert('Room ' + newNum + ' already exists at this hotel.'); return;
+    }
+    $('room-save').disabled = true; $('room-save').textContent = 'Saving…';
     const downSince = newStatus === 'available' ? null
       : (r.status === 'available' || !r.down_since ? new Date().toISOString() : r.down_since);
     const { error } = await client.from('rooms').update({ status: newStatus, notes: notes || null, room_number: newNum, down_since: downSince }).eq('id', r.id);
-    if (error) { alert(error.message); return; }
+    if (error) { $('room-save').disabled = false; $('room-save').textContent = 'Save'; alert(error.message); return; }
     // Optional photo when marking down: attach to a work order (existing
     // open one for this room, else create one). Never blocks the save.
     const photoFile = $('room-photo').files && $('room-photo').files[0];
-    if (photoFile && newStatus !== 'available') {
+    if (photoFile && photoProblem(photoFile)) alert('Room saved. Note: ' + photoProblem(photoFile) + ', so no photo was attached.');
+    else if (photoFile && newStatus !== 'available') {
       const photoPath = await uploadReportPhoto(photoFile, r.property_id);
       if (!photoPath) alert('Room saved. Note: the photo could not be uploaded.');
       else {
@@ -498,9 +519,11 @@ function openRoomModal(roomId) {
   };
   const rdel = $('room-del');
   if (rdel) rdel.onclick = async () => {
+    if (rdel.disabled) return;
     if (!confirm(`Delete Room ${r.room_number}? Open orders keep their history but lose the room link.`)) return;
+    rdel.disabled = true;
     const { error } = await client.from('rooms').delete().eq('id', r.id);
-    if (error) { alert(error.message); return; }
+    if (error) { rdel.disabled = false; alert(error.message); return; }
     await logHistory({ property_id: r.property_id, room_id: null, room_number: r.room_number,
       event_type: 'room_deleted', details: `Room ${r.room_number} deleted` });
     closeModal(); await loadAll();
@@ -515,17 +538,24 @@ function openAddRoom() {
   openModal(`
     <h3>Add room</h3>
     ${propField}
-    <label>Room number<input id="nr-num" placeholder="e.g. 205"></label>
+    <label>Room number<input id="nr-num" maxlength="20" placeholder="e.g. 205"></label>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
       <button class="btn-primary" id="nr-save">Add</button>
     </div>`);
   $('nr-save').onclick = async () => {
+    if ($('nr-save').disabled) return;
     const num = $('nr-num').value.trim();
     if (!num) { alert('Enter a room number.'); return; }
     const pid = admin ? $('nr-prop').value : scopedProp();
-    const { error } = await client.from('rooms').insert({ property_id: pid, room_number: num, status: 'available' });
-    if (error) { alert(error.message); return; }
+    if (rooms.some(x => x.property_id === pid && String(x.room_number).trim().toLowerCase() === num.toLowerCase())) {
+      alert('Room ' + num + ' already exists at this hotel.'); return;
+    }
+    $('nr-save').disabled = true;
+    const { data, error } = await client.from('rooms').insert({ property_id: pid, room_number: num, status: 'available' }).select('id').single();
+    if (error) { $('nr-save').disabled = false; alert(error.message); return; }
+    await logHistory({ property_id: pid, room_id: data.id, room_number: num,
+      event_type: 'room_added', details: `Room ${num} added` });
     closeModal(); await loadAll();
   };
 }
@@ -636,11 +666,11 @@ function openReportDown() {
     <h3>🚨 Report room down</h3>
     ${propField}
     <label>Date<input type="date" id="rd-date" value="${todayISO()}"></label>
-    <label>Room<input id="rd-room" list="rd-room-list" placeholder="e.g. 214" autocomplete="off"><datalist id="rd-room-list"></datalist>
+    <label>Room<input id="rd-room" maxlength="20" list="rd-room-list" placeholder="e.g. 214" autocomplete="off"><datalist id="rd-room-list"></datalist>
     <small class="hint">Type any number — if it's not in the system you'll be asked before it's added.</small></label>
-    <label>What's wrong<input id="rd-reason" placeholder="e.g. AC not cooling"></label>
+    <label>What's wrong<input id="rd-reason" maxlength="200" placeholder="e.g. AC not cooling"></label>
     <label>Expected back<input type="date" id="rd-return"></label>
-    <label>Who's working on it<input id="rd-who" placeholder="Name"></label>
+    <label>Who's working on it<input id="rd-who" maxlength="100" placeholder="Name"></label>
     <label>Photo (optional)<input type="file" id="rd-photo" accept="image/*" capture="environment"></label>
     <div class="modal-actions">
       <button class="btn-secondary" onclick="closeModal()">Cancel</button>
@@ -661,7 +691,10 @@ function openReportDown() {
     if (!roomNum) { alert('Enter a room number.'); return; }
     if (!reason) { alert('Say what\'s wrong with the room.'); return; }
     const pid = admin ? $('rd-prop').value : scopedProp();
-    const btn = $('rd-save'); btn.textContent = 'Reporting…'; btn.disabled = true;
+    const dateVal = $('rd-date').value, retVal = $('rd-return').value;
+    if (dateVal && dateVal > todayISO()) { alert('Date cannot be in the future.'); return; }
+    if (retVal && dateVal && retVal < dateVal) { alert('Expected back cannot be before the report date.'); return; }
+    const btn = $('rd-save'); if (btn.disabled) return; btn.textContent = 'Reporting…'; btn.disabled = true;
     let photoNote = '';
     try {
       // Self-correcting room numbers: find the typed room, or ask before creating it.
@@ -680,6 +713,10 @@ function openReportDown() {
           event_type: 'room_added', details: `Room ${roomNum} added from Report room down` });
       }
       const rid = rm.id;
+      const existingOpen = orders.find(o => o.room_id === rid && o.status !== 'completed');
+      if (existingOpen && !confirm('Room ' + roomNum + ' already has an open work order ("' + existingOpen.title + '"). Add another report anyway?')) {
+        btn.textContent = 'Report it'; btn.disabled = false; return;
+      }
       const when = $('rd-date').value || todayISO();
       const ret = $('rd-return').value || null;
       const who = $('rd-who').value.trim() || null;
@@ -687,8 +724,8 @@ function openReportDown() {
       // (or the upload fails) the order is still created without it.
       let photoPath = null;
       const file = $('rd-photo').files && $('rd-photo').files[0];
-      if (file) photoPath = await uploadReportPhoto(file, pid);
-      if (file && !photoPath) photoNote = ' (photo could not be uploaded — order saved without it)';
+      if (file && photoProblem(file)) photoNote = ' (' + photoProblem(file) + ' — order saved without it)';
+      else if (file) { photoPath = await uploadReportPhoto(file, pid); if (!photoPath) photoNote = ' (photo could not be uploaded — order saved without it)'; }
       const orderRow = {
         property_id: pid, room_id: rid, title: reason, status: 'open', priority: 'medium',
         description: 'Reported down on ' + when + '.' + (ret ? ' Expected back ' + ret + '.' : ''),
@@ -701,13 +738,14 @@ function openReportDown() {
         ({ error: oerr } = await client.from('work_orders').insert(row2));
       }
       if (oerr) { alert(oerr.message); return; }
-      const downTs = when === todayISO() ? new Date().toISOString() : new Date(when + 'T12:00:00').toISOString();
+      const downTs = (rm.status && rm.status !== 'available' && rm.down_since) ? rm.down_since
+        : (when === todayISO() ? new Date().toISOString() : new Date(when + 'T12:00:00').toISOString());
       const { error: rerr } = await client.from('rooms').update({ status: 'maintenance', notes: reason, down_since: downTs }).eq('id', rid);
       if (rerr) { alert(rerr.message); return; }
       await logHistory({ property_id: pid, room_id: rid, room_number: rm.room_number,
         event_type: 'room_down', details: `Room reported down on ${when}: ${reason}${who ? ' — ' + who + ' on it' : ''}${ret ? ' — expected back ' + ret : ''}${photoNote}` });
       closeModal(); await loadAll();
-      if (photoNote) alert('Room reported. Note: the photo could not be uploaded.');
+      if (photoNote) alert('Room reported. Note:' + photoNote.replace(/^ \(/,' ').replace(/\)$/,'') + '.');
     } finally {
       btn.textContent = 'Report it'; btn.disabled = false;
     }
@@ -715,37 +753,6 @@ function openReportDown() {
 }
 
 /* ---------- WORK ORDERS ---------- */
-function viewOrders() {
-  const propSel = canPickProp()
-    ? `<select id="f-orderprop">${['<option value="all">' + allPropsLabel() + '</option>'].concat(properties.map(p => `<option value="${p.id}" ${f.orderProperty === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)).join('')}</select>`
-    : '';
-  const chips = [['open', 'Open'], ['in_progress', 'In Progress'], ['completed', 'Done'], ['all', 'All']].map(([v, l]) =>
-    `<button class="chip ${f.orderStatus === v ? 'active' : ''}" data-os="${v}">${l}</button>`).join('');
-  let list = orders.filter(o =>
-    (f.orderProperty === 'all' || o.property_id === f.orderProperty) &&
-    (f.orderStatus === 'all' || o.status === f.orderStatus));
-  list.sort((a, b) => (isOverdue(b) - isOverdue(a)) || (b.created_at < a.created_at ? -1 : 1));
-  const cards = list.map(o => {
-    const od = isOverdue(o);
-    const next = o.status === 'open' ? ['in_progress', 'Start →'] : null;
-    return `<div class="card order-card pri-${o.priority}">
-      <div class="order-title">${esc(o.title)} ${od ? '<span class="badge overdue">OVERDUE</span>' : ''}</div>
-      <div class="order-meta">${esc(propName(o.property_id))}${roomLabel(o) ? ' · ' + esc(roomLabel(o)) : ''} · <span class="badge ${o.priority}">${o.priority}</span> <span class="badge ${o.status}">${o.status.replace('_', ' ')}</span></div>
-      ${o.description ? `<div style="font-size:13px;color:#475569">${esc(o.description)}</div>` : ''}
-      <div class="order-meta">👤 ${esc(o.assigned_to || 'Unassigned')}${o.expected_return_date ? ' · 📅 Expected back: ' + esc(o.expected_return_date) : ''}${o.cost != null && o.cost !== '' ? ' · 💰 ' + fmtMoney(o.cost) : ''}</div>
-      ${o.photo_path ? `<img class="order-thumb" data-photo="${esc(o.photo_path)}" style="display:none" alt="Work order photo">` : ''}
-      ${next ? `<div class="order-actions"><button class="btn-secondary btn-small" data-move="${o.id}" data-to="${next[0]}">${next[1]}</button></div>` : ''}
-      ${o.status === 'in_progress' ? `<div class="order-actions"><button class="btn-secondary btn-small" data-complete="${o.id}">Complete ✓</button></div>` : ''}
-    </div>`;
-  }).join('');
-  return `
-    <div class="section-head"><h2>Work orders</h2></div>
-    <div class="filter-bar">${propSel}</div>
-    <div class="chips">${chips}</div>
-    ${cards || '<div class="empty">No work orders here.</div>'}
-    <button class="fab" id="fab-order">+</button>`;
-}
-
 function openNewOrder() {
   const admin = canPickProp();
   const propField = admin
@@ -755,9 +762,9 @@ function openNewOrder() {
     <h3>New work order</h3>
     ${propField}
     <label>Room<select id="no-room"></select></label>
-    <label>Title<input id="no-title" placeholder="e.g. AC not cooling"></label>
-    <label>Details<textarea id="no-desc" placeholder="What's wrong, what needs doing…"></textarea></label>
-    <label>Assign to<input id="no-who" list="assignees" placeholder="Name"><datalist id="assignees">${[...new Set(orders.map(o => o.assigned_to).filter(Boolean))].map(a => `<option value="${esc(a)}">`).join('')}</datalist></label>
+    <label>Title<input id="no-title" maxlength="200" placeholder="e.g. AC not cooling"></label>
+    <label>Details<textarea id="no-desc" maxlength="1000" placeholder="What's wrong, what needs doing…"></textarea></label>
+    <label>Assign to<input id="no-who" maxlength="100" list="assignees" placeholder="Name"><datalist id="assignees">${[...new Set(orders.map(o => o.assigned_to).filter(Boolean))].map(a => `<option value="${esc(a)}">`).join('')}</datalist></label>
     <label>Priority<select id="no-pri"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
     <label>Expected return date<input type="date" id="no-date"></label>
     <div class="modal-actions">
@@ -774,8 +781,10 @@ function openNewOrder() {
   if (admin) $('no-prop').onchange = fillRooms;
   fillRooms();
   $('no-save').onclick = async () => {
+    if ($('no-save').disabled) return;
     const title = $('no-title').value.trim();
     if (!title) { alert('Enter a title.'); return; }
+    $('no-save').disabled = true;
     const pid = admin ? $('no-prop').value : scopedProp(), rid = $('no-room').value || null;
     const { data, error } = await client.from('work_orders').insert({
       property_id: pid, room_id: rid, title,
@@ -785,7 +794,7 @@ function openNewOrder() {
       expected_return_date: $('no-date').value || null,
       created_by: userEmail
     }).select('id').single();
-    if (error) { alert(error.message); return; }
+    if (error) { $('no-save').disabled = false; alert(error.message); return; }
     const rm = rooms.find(r => r.id === rid);
     await logHistory({ property_id: pid, room_id: rid, room_number: rm ? rm.room_number : null,
       event_type: 'work_order_created', details: `Work order opened: ${title}` });
@@ -826,9 +835,11 @@ function openCompleteOrder(id) {
       <button class="btn-primary" id="co-save">Complete ✓</button>
     </div>`);
   $('co-save').onclick = async () => {
+    if ($('co-save').disabled) return;
     const v = $('co-cost').value.trim();
     const cost = v === '' ? null : Number(v);
     if (v !== '' && (!isFinite(cost) || cost < 0)) { alert('Enter a valid cost, or leave it blank.'); return; }
+    $('co-save').disabled = true;
     closeModal();
     await moveOrder(id, 'completed', cost);
   };
@@ -863,7 +874,7 @@ function addManagerSection() {
     <h3 style="margin:0 0 6px;font-size:17px;font-weight:800">Add manager</h3>
     <p style="font-size:13px;color:#64748b;margin:0 0 12px">Creates their login, assigns their hotel(s), and emails them the sign-in details automatically.</p>
     <label>Email<input type="email" id="am-email" placeholder="manager@example.com" autocomplete="off"></label>
-    <label>Full name<input id="am-name" placeholder="e.g. Jordan Lee" autocomplete="off"></label>
+    <label>Full name<input id="am-name" maxlength="100" placeholder="e.g. Jordan Lee" autocomplete="off"></label>
     <label>Assigned hotel(s) — tick all that apply</label>
     <div class="am-props">${properties.map(p => `<label class="check-row"><input type="checkbox" class="am-prop-check" value="${p.id}"> ${esc(p.name)}</label>`).join('')}</div>
     <button class="btn-primary" id="am-create">Create account &amp; send login</button>
@@ -981,8 +992,8 @@ function viewAdmin() {
     <div class="card am-card">
       <h3 style="margin:0 0 6px;font-size:17px;font-weight:800">Add new hotel</h3>
       <p style="font-size:13px;color:#64748b;margin:0 0 12px">Creates the hotel right away. Add its room numbers next with “Room list” below (or Fix room list in Rooms Status).</p>
-      <label>Hotel name<input id="nh-name" placeholder="e.g. Economy Suites — New Location" autocomplete="off"></label>
-      <label>Address<input id="nh-address" placeholder="e.g. 123 Main St, Tulsa, OK" autocomplete="off"></label>
+      <label>Hotel name<input id="nh-name" maxlength="120" placeholder="e.g. Economy Suites — New Location" autocomplete="off"></label>
+      <label>Address<input id="nh-address" maxlength="200" placeholder="e.g. 123 Main St, Tulsa, OK" autocomplete="off"></label>
       <label>Total rooms (approx is fine)<input id="nh-rooms" type="number" inputmode="numeric" min="0" step="1" placeholder="e.g. 60"></label>
       <button class="btn-primary" id="nh-create">Add hotel</button>
       <div id="nh-error" class="error-box hidden" style="margin-top:12px;margin-bottom:0"></div>
@@ -1039,10 +1050,10 @@ async function toggleAccess(cb) {
   }
   // Keep the set in the hotels' display order; property_id = primary = first.
   ids.sort((a, b) => properties.findIndex(p => p.id === a) - properties.findIndex(p => p.id === b));
-  cb.disabled = true;
+  const allCbs = document.querySelectorAll('[data-acc-user]'); allCbs.forEach(x => x.disabled = true);
   const { error } = await client.from('profiles')
     .update({ property_ids: ids, property_id: ids[0] }).eq('id', uid);
-  cb.disabled = false;
+  allCbs.forEach(x => x.disabled = false);
   if (error) { alert(error.message); cb.checked = !cb.checked; return; }
   pr.property_ids = ids; pr.property_id = ids[0];
   const saved = $('access-saved');
@@ -1052,11 +1063,11 @@ async function toggleAccess(cb) {
 /* ---------- HISTORY ---------- */
 function viewHistory() {
   const propSel = canPickProp()
-    ? `<select id="f-histprop">${['<option value="all">' + allPropsLabel() + '</option>'].concat(properties.map(p => `<option value="${p.id}" ${f.histProperty === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)).join('')}</select>`
+    ? `<select id="f-histprop" aria-label="Property">${['<option value="all">' + allPropsLabel() + '</option>'].concat(properties.map(p => `<option value="${p.id}" ${f.histProperty === p.id ? 'selected' : ''}>${esc(p.name)}</option>`)).join('')}</select>`
     : '';
   const list = historyRows.filter(h =>
     (f.histProperty === 'all' || h.property_id === f.histProperty) &&
-    (!f.histSearch || (h.room_number || '').toLowerCase().includes(f.histSearch.toLowerCase()) ||
+    (!f.histSearch || String(h.room_number || '').toLowerCase().includes(f.histSearch.toLowerCase()) ||
       (h.details || '').toLowerCase().includes(f.histSearch.toLowerCase())));
   const rows = list.map(h => `
     <div class="hist-row">
@@ -1071,13 +1082,14 @@ function viewHistory() {
       <button class="btn-secondary" id="exp-orders">⬇ Orders CSV</button>
     </div>
     <div class="filter-bar">${propSel}
-    <input type="search" id="f-histsearch" placeholder="Search room or details…" value="${esc(f.histSearch)}"></div>
+    <input type="search" id="f-histsearch" aria-label="Search history" placeholder="Search room or details…" value="${esc(f.histSearch)}"></div>
     ${rows || '<div class="empty">No history yet.</div>'}`;
 }
 
 /* ---------- CSV ---------- */
 function downloadCSV(name, rows) {
-  const csv = rows.map(r => r.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const cell = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const csv = rows.map(r => r.map(cell).join(',')).join('\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
   a.download = name; a.click();
@@ -1116,7 +1128,7 @@ function bindView() {
   const fabo = $('fab-order'); if (fabo) fabo.onclick = openNewOrder;
   const fop = $('f-orderprop'); if (fop) fop.onchange = () => { f.orderProperty = fop.value; render(); };
   document.querySelectorAll('[data-os]').forEach(b => b.onclick = () => { f.orderStatus = b.dataset.os; render(); });
-  document.querySelectorAll('[data-move]').forEach(b => b.onclick = () => moveOrder(b.dataset.move, b.dataset.to));
+  document.querySelectorAll('[data-move]').forEach(b => b.onclick = () => { if (b.disabled) return; b.disabled = true; moveOrder(b.dataset.move, b.dataset.to); });
   document.querySelectorAll('[data-complete]').forEach(b => b.onclick = () => openCompleteOrder(b.dataset.complete));
   document.querySelectorAll('img[data-photo]').forEach(async img => {
     const url = await signedPhotoUrl(img.dataset.photo);
