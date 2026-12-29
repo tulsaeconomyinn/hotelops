@@ -7,7 +7,12 @@
 <title>HotelOps</title>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="styles.css?v=21">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HotelOps">
+<link rel="stylesheet" href="styles.css?v=22">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -53,7 +58,7 @@
   <header class="app-header">
     <div class="header-title" id="header-title">🏨 HotelOps</div>
     <div class="header-actions">
-      <button id="refresh-btn" class="icon-btn" title="Refresh">↻</button>
+      <button id="refresh-btn" class="icon-btn" title="Refresh" aria-label="Refresh">↻</button>
       <div class="user-chip" id="user-chip">
         <span id="user-email"></span> ▾
         <div id="user-menu" class="user-menu hidden">
@@ -80,6 +85,6 @@
   <div class="modal" id="modal-box"></div>
 </div>
 
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>
