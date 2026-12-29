@@ -1,4 +1,5 @@
 /* HotelOps — Supabase-backed app */
+const APP_VERSION = 25;
 const SUPABASE_URL = 'https://vjaibkfckxauoxdsojfn.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_yqOFCrP8mBYm32x2cUYFYg_eHMDWB18';
 const client = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -165,7 +166,38 @@ function showRecovery() {
   $('recovery-view').classList.remove('hidden');
 }
 
+/* KPI taps via document delegation: survives every re-render, and a tap on
+   any child (number/label) still resolves to the card. Registered once. */
+let kpiDelegationBound = false;
+function bindKpiDelegation() {
+  if (kpiDelegationBound) return; kpiDelegationBound = true;
+  document.addEventListener('click', e => {
+    const c = e.target && e.target.closest ? e.target.closest('[data-kpi]') : null;
+    if (!c) return;
+    f.property = scopedProp() || 'all'; f.roomStatus = c.dataset.kpi; f.roomSearch = ''; switchTab('rooms');
+  });
+}
+/* iOS Safari / home-screen apps can serve a stale cached index.html (old
+   app.js) for a long time. Check the live index for a newer version and
+   reload once with a cache-busting query if we're behind. */
+async function checkForUpdate() {
+  try {
+    const r = await fetch('index.html?cb=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return false;
+    const m = (await r.text()).match(/app\.js\?v=(\d+)/);
+    const live = m ? parseInt(m[1], 10) : 0;
+    if (live > APP_VERSION && sessionStorage.getItem('hotelops-updated-to') !== String(live)) {
+      sessionStorage.setItem('hotelops-updated-to', String(live));
+      location.replace(location.pathname + '?v=' + live);
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
 async function init() {
+  bindKpiDelegation();
+  if (await checkForUpdate()) return;
   if (!client) { $('login-view').classList.remove('hidden'); const e=$('login-error'); e.textContent='Could not load the app library — check your connection and refresh.'; e.classList.remove('hidden'); return; }
   client.auth.onAuthStateChange(event => { if (event === 'PASSWORD_RECOVERY') showRecovery(); else if (event === 'SIGNED_OUT' && !$('app-view').classList.contains('hidden')) location.reload(); });
   const hasRecoveryCode = new URLSearchParams(location.search).get('code') || location.hash.includes('type=recovery');
@@ -179,7 +211,7 @@ async function init() {
   $('recovery-btn').onclick = doRecoverySave;
   $('login-password').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('signout-btn').onclick = async () => { await client.auth.signOut(); location.reload(); };
-  $('refresh-btn').onclick = () => loadAll();
+  $('refresh-btn').onclick = async () => { if (!(await checkForUpdate())) loadAll(); };
   $('user-chip').onclick = e => { if (e.target.closest('#user-menu')) return; $('user-menu').classList.toggle('hidden'); };
   $('change-pw-btn').onclick = changePassword;
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
@@ -354,9 +386,9 @@ function viewOverview() {
   const od = orders.filter(o => isOverdue(o)).length;
   const kpis = `
     <div class="kpi-grid">
-      <button type="button" class="kpi-card kpi-link" data-kpi="all" aria-label="View all rooms"><span class="kpi-chev" aria-hidden="true">›</span><div class="kpi-label">Total rooms</div><div class="kpi-num">${total}</div><div class="kpi-cap">${properties.length > 1 ? 'Across ' + properties.length + ' properties' : esc(propName(scopedProp()))}</div></button>
-      <button type="button" class="kpi-card kpi-link" data-kpi="available" aria-label="View available rooms"><span class="kpi-chev" aria-hidden="true">›</span><div class="kpi-label">Available</div><div class="kpi-num good">${avail}</div><div class="kpi-cap">${total ? Math.floor(avail / total * 100) : 0}% ready to sell</div></button>
-      <button type="button" class="kpi-card kpi-link" data-kpi="maintenance" aria-label="View out of service rooms"><span class="kpi-chev" aria-hidden="true">›</span><div class="kpi-label">Out of service</div><div class="kpi-num ${out ? 'warn' : ''}">${out}</div><div class="kpi-cap">Needs work</div></button>
+      <button type="button" class="kpi-card kpi-link" data-kpi="all" aria-label="View all rooms"><span class="kpi-chev" aria-hidden="true">›</span><span class="kpi-label">Total rooms</span><span class="kpi-num">${total}</span><span class="kpi-cap">${properties.length > 1 ? 'Across ' + properties.length + ' properties' : esc(propName(scopedProp()))}</span></button>
+      <button type="button" class="kpi-card kpi-link" data-kpi="available" aria-label="View available rooms"><span class="kpi-chev" aria-hidden="true">›</span><span class="kpi-label">Available</span><span class="kpi-num good">${avail}</span><span class="kpi-cap">${total ? Math.floor(avail / total * 100) : 0}% ready to sell</span></button>
+      <button type="button" class="kpi-card kpi-link" data-kpi="maintenance" aria-label="View out of service rooms"><span class="kpi-chev" aria-hidden="true">›</span><span class="kpi-label">Out of service</span><span class="kpi-num ${out ? 'warn' : ''}">${out}</span><span class="kpi-cap">Needs work</span></button>
     </div>`;
   const headName = isAdmin() ? 'Portfolio' : (scopedProp() ? esc(propName(scopedProp())) : 'My hotels');
   return `<div class="section-head"><h2>${headName}</h2></div>
@@ -1117,9 +1149,6 @@ window.closeModal = closeModal;
 
 /* ---------- EVENT BINDING ---------- */
 function bindView() {
-  document.querySelectorAll('[data-kpi]').forEach(c => c.onclick = () => {
-    f.property = scopedProp() || 'all'; f.roomStatus = c.dataset.kpi; f.roomSearch = ''; switchTab('rooms');
-  });
   document.querySelectorAll('.prop-card').forEach(c => c.onclick = () => {
     f.property = c.dataset.prop; f.roomStatus = 'all'; f.roomSearch = ''; switchTab('rooms');
   });
