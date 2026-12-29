@@ -130,12 +130,12 @@ body {
 /* KPI CARDS (portfolio top strip) */
 .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 .kpi-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
-.kpi-label { font-size: 12px; color: #6b7280; font-weight: 600; }
-.kpi-num { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; margin: 4px 0 2px; }
+.kpi-label { display: block; font-size: 12px; color: #6b7280; font-weight: 600; }
+.kpi-num { display: block; font-size: 30px; font-weight: 800; letter-spacing: -0.5px; margin: 4px 0 2px; }
 .kpi-num.good { color: #1E5B44; }
 .kpi-num.warn { color: #d97706; }
 .kpi-num.bad { color: #dc2626; }
-.kpi-cap { font-size: 11px; color: #6b7280; }
+.kpi-cap { display: block; font-size: 11px; color: #6b7280; }
 .kpi-link { position: relative; display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .kpi-link:active { transform: scale(.985); opacity: .85; }
 .kpi-link:focus-visible { outline: 2px solid #1E5B44; outline-offset: 2px; }
@@ -292,14 +292,14 @@ body {
     background: #14201B; border-color: #223028; box-shadow: none;
   }
   .room-row:active, .team-row:active, .prop-card:active { background: #1A2822; }
-  .prop-name, .room-num, .order-title, .team-name, .hist-room, .kpi-num { color: #fff; }
+  .prop-name, .room-num, .order-title, .team-name, .hist-room, .kpi-num { display: block; color: #fff; }
   .prop-addr, .room-prop, .room-down-meta, .order-meta, .hist-details, .prop-sub, .room-in { color: #9DB0A6; }
   .table-wrap { background: #14201B; border-color: #223028; box-shadow: none; }
   .rooms-table th { color: #8FA39B; border-bottom-color: #223028; }
   .rooms-table td { border-bottom-color: #1E2D27; }
   .rooms-table tbody tr:active { background: #1A2822; }
   .modal-order { border-color: #223028; }
-  .kpi-label { color: #8FA39B; }
+  .kpi-label { display: block; color: #8FA39B; }
   .kpi-cap, .hist-time, .hist-by { color: #6B7F76; }
   .kpi-num.good { color: #4ADE80; }
   .stat { background: #0C1411; border-color: #223028; }
@@ -414,3 +414,6 @@ body {
   #tab-content { max-width: none; }
   .card, .table-wrap { box-shadow: none; break-inside: avoid; }
 }
+
+.kpi-link > span { pointer-events: none; }
+.app-version { font-size: 10px; font-weight: 600; opacity: .55; margin-left: 6px; vertical-align: middle; }
