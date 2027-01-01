@@ -12,7 +12,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="HotelOps">
-<link rel="stylesheet" href="styles.css?v=25">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -56,11 +55,11 @@
 <!-- APP VIEW -->
 <div id="app-view" class="hidden">
   <header class="app-header">
-    <div class="header-title" id="header-title">🏨 HotelOps<span class="app-version">v25</span></div>
+    <div class="header-title" id="header-title">🏨 HotelOps<span class="app-version">v26</span></div>
     <div class="header-actions">
       <button id="refresh-btn" class="icon-btn" title="Refresh" aria-label="Refresh">↻</button>
       <div class="user-chip" id="user-chip">
-        <span id="user-email"></span> ▾
+        <span id="user-email"></span><span class="user-caret" aria-hidden="true">▾</span>
         <div id="user-menu" class="user-menu hidden">
           <button id="change-pw-btn">Change password</button>
           <button id="signout-btn">Sign out</button>
@@ -85,6 +84,27 @@
   <div class="modal" id="modal-box"></div>
 </div>
 
-<script src="app.js?v=25"></script>
+<script>
+/* Self-updating loader: the page URL never changes. Fetch the current
+   version fresh, then load that version's CSS/JS with an internal query
+   so caches can't serve stale code. Falls back to v26 offline. */
+(function () {
+  var FALLBACK = 26;
+  function load(v) {
+    var l = document.createElement('link');
+    l.rel = 'stylesheet'; l.href = 'styles.css?v=' + v;
+    document.head.appendChild(l);
+    var s = document.createElement('script');
+    s.src = 'app.js?v=' + v;
+    document.body.appendChild(s);
+  }
+  try {
+    fetch('version.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { load(j && j.version ? j.version : FALLBACK); })
+      .catch(function () { load(FALLBACK); });
+  } catch (e) { load(FALLBACK); }
+})();
+</script>
 </body>
 </html>
