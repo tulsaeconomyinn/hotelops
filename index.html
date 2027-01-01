@@ -55,7 +55,7 @@
 <!-- APP VIEW -->
 <div id="app-view" class="hidden">
   <header class="app-header">
-    <div class="header-title" id="header-title">🏨 HotelOps<span class="app-version">v26</span></div>
+    <div class="header-title" id="header-title">🏨 HotelOps<span class="app-version">v27</span></div>
     <div class="header-actions">
       <button id="refresh-btn" class="icon-btn" title="Refresh" aria-label="Refresh">↻</button>
       <div class="user-chip" id="user-chip">
@@ -87,9 +87,9 @@
 <script>
 /* Self-updating loader: the page URL never changes. Fetch the current
    version fresh, then load that version's CSS/JS with an internal query
-   so caches can't serve stale code. Falls back to v26 offline. */
+   so caches can't serve stale code. Falls back to v27 offline. */
 (function () {
-  var FALLBACK = 26;
+  var FALLBACK = 27;
   function load(v) {
     var l = document.createElement('link');
     l.rel = 'stylesheet'; l.href = 'styles.css?v=' + v;
