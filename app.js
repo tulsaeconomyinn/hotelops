@@ -1,5 +1,5 @@
 /* HotelOps — Supabase-backed app */
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 const SUPABASE_URL = 'https://vjaibkfckxauoxdsojfn.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_yqOFCrP8mBYm32x2cUYFYg_eHMDWB18';
 const client = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -50,10 +50,23 @@ const fmtDue = d => { const p = String(d||'').split('-').map(Number); if (p.leng
 const fmtMoney = n => '$' + (Number(n) || 0).toLocaleString([], { maximumFractionDigits: 2 });
 
 /* ---------- DOWN-ROOM AGING + REPEAT OFFENDERS (2026-12-26) ---------- */
+const downSinceTs = r => {
+  if (!r || r.status === 'available') return null;
+  if (r.down_since) return r.down_since;
+  const oo = orders.find(o => o.room_id === r.id && o.status !== 'completed');
+  if (oo && oo.created_at) return oo.created_at;
+  /* No down_since / open order: use the most recent recorded room-down
+     event for this room from loaded history (a real recorded date,
+     never a fabricated one). */
+  const ev = downHistory
+    .filter(h => h.property_id === r.property_id && String(h.room_number) === String(r.room_number) &&
+      (h.event_type === 'room_down' || (h.event_type === 'status_change' && /to maintenance/i.test(h.details || ''))))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+  return ev ? ev.created_at : null;
+};
 const downAgeDays = r => {
   if (!r || r.status === 'available') return null;
-  const oo = orders.find(o => o.room_id === r.id && o.status !== 'completed');
-  const ts = r.down_since || (oo && oo.created_at);
+  const ts = downSinceTs(r);
   if (!ts) return null;
   const then = new Date(ts); if (isNaN(then)) return null;
   const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
@@ -62,7 +75,7 @@ const downAgeDays = r => {
 const agingBadge = r => {
   if (!r || r.status === 'available') return '';
   const d = downAgeDays(r);
-  if (d == null) return ' <span class="badge age-unknown">Down ?d — no date</span>';
+  if (d == null) return ' <span class="badge age-unknown">Down — date unknown</span>';
   if (d >= 7) return ` <span class="badge age-red">Down ${d}d</span>`;
   if (d >= 3) return ` <span class="badge age-amber">Down ${d}d</span>`;
   return '';
@@ -177,18 +190,18 @@ function bindKpiDelegation() {
     f.property = scopedProp() || 'all'; f.roomStatus = c.dataset.kpi; f.roomSearch = ''; switchTab('rooms');
   });
 }
-/* iOS Safari / home-screen apps can serve a stale cached index.html (old
-   app.js) for a long time. Check the live index for a newer version and
-   reload once with a cache-busting query if we're behind. */
+/* Same URL forever: index.html's loader fetches version.json fresh and
+   loads the current app.js, so a plain reload of this same URL is the
+   update. If a newer version exists, reload once (no ?v= in the URL). */
 async function checkForUpdate() {
   try {
-    const r = await fetch('index.html?cb=' + Date.now(), { cache: 'no-store' });
+    const r = await fetch('version.json', { cache: 'no-store' });
     if (!r.ok) return false;
-    const m = (await r.text()).match(/app\.js\?v=(\d+)/);
-    const live = m ? parseInt(m[1], 10) : 0;
+    const j = await r.json();
+    const live = j && j.version ? parseInt(j.version, 10) : 0;
     if (live > APP_VERSION && sessionStorage.getItem('hotelops-updated-to') !== String(live)) {
       sessionStorage.setItem('hotelops-updated-to', String(live));
-      location.replace(location.pathname + '?v=' + live);
+      location.reload();
       return true;
     }
   } catch (e) {}
@@ -212,7 +225,8 @@ async function init() {
   $('login-password').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('signout-btn').onclick = async () => { await client.auth.signOut(); location.reload(); };
   $('refresh-btn').onclick = async () => { if (!(await checkForUpdate())) loadAll(); };
-  $('user-chip').onclick = e => { if (e.target.closest('#user-menu')) return; $('user-menu').classList.toggle('hidden'); };
+  $('user-chip').onclick = e => { if (e.target.closest('#user-menu')) return; e.stopPropagation(); $('user-menu').classList.toggle('hidden'); };
+  document.addEventListener('click', e => { if (!e.target.closest('#user-chip')) $('user-menu').classList.add('hidden'); });
   $('change-pw-btn').onclick = changePassword;
   document.querySelectorAll('.tab').forEach(t => t.onclick = () => switchTab(t.dataset.tab));
   $('modal-overlay').onclick = e => { if (e.target.id === 'modal-overlay') closeModal(); };
@@ -338,12 +352,12 @@ async function loadAll() {
   if (currentTab === 'admin' && isAdmin()) loadAdminProfiles();
   const ht = $('header-title');
   if (ht) {
-    if (isAdmin()) ht.textContent = '🏨 HotelOps';
+    if (isAdmin()) ht.innerHTML = '🏨 HotelOps<span class="app-version">v' + APP_VERSION + '</span>';
     else if (scopedProp()) {
       const sp = properties.find(p => p.id === scopedProp());
-      ht.innerHTML = '🏨 HotelOps <span class="header-prop">· ' + esc(sp ? sp.name : '') + '</span>';
+      ht.innerHTML = '🏨 HotelOps<span class="app-version">v' + APP_VERSION + '</span> <span class="header-prop">· ' + esc(sp ? sp.name : '') + '</span>';
     } else {
-      ht.innerHTML = '🏨 HotelOps <span class="header-prop">· My hotels</span>';
+      ht.innerHTML = '🏨 HotelOps<span class="app-version">v' + APP_VERSION + '</span> <span class="header-prop">· My hotels</span>';
     }
   }
   render();
@@ -430,7 +444,7 @@ function viewRooms() {
     // the down entry was created; reason / due / assignee get own columns.
     const down = r.status !== 'available';
     const oo = down ? orders.find(o => o.room_id === r.id && o.status !== 'completed') : null;
-    const enteredAt = oo ? oo.created_at : (down ? r.down_since : null);
+    const enteredAt = down ? downSinceTs(r) : null;
     const inLine = enteredAt ? `<div class="room-in">Entered: ${fmtDateTime(enteredAt)}</div>` : '';
     const dueCell = !oo ? '—' : (oo.expected_return_date ? `<span class="${isOverdue(oo) ? 'due-od' : ''}">${fmtDue(oo.expected_return_date)}${isOverdue(oo) ? ' ⚠️' : ''}</span>` : '—');
     return `
@@ -481,7 +495,7 @@ function openRoomModal(roomId) {
     </div>`).join('')}` : '';
   openModal(`
     <h3>Room ${esc(r.room_number)} <small style="color:#64748b">· ${esc(propName(r.property_id))}</small></h3>
-    ${r.status !== 'available' ? `<p style="font-size:13px;color:#64748b;margin:0 0 8px">${r.down_since ? 'Entered: ' + fmtDateTime(r.down_since) : ''}${agingBadge(r)}${repeatBadge(r)}</p>` : (repeatBadge(r) ? `<p style="margin:0 0 8px">${repeatBadge(r)}</p>` : '')}
+    ${r.status !== 'available' ? `<p style="font-size:13px;color:#64748b;margin:0 0 8px">${downSinceTs(r) ? 'Entered: ' + fmtDateTime(downSinceTs(r)) : ''}${agingBadge(r)}${repeatBadge(r)}</p>` : (repeatBadge(r) ? `<p style="margin:0 0 8px">${repeatBadge(r)}</p>` : '')}
     <label>Room number<input id="room-num" maxlength="20" value="${esc(r.room_number)}" autocomplete="off"></label>
     <label>Status</label>
     <div class="status-btns">${stBtns}</div>
