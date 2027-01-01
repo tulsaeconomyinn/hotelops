@@ -69,21 +69,24 @@ body {
 
 /* HEADER */
 .app-header {
-  position: sticky; top: 0; z-index: 20;
+  position: sticky; top: 0; z-index: 50; overflow: visible;
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 16px; background: #1C3530; color: #fff;
 }
-.header-title { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; }
-.header-actions { display: flex; align-items: center; gap: 8px; }
+.header-title { font-size: 19px; font-weight: 800; letter-spacing: -0.3px; white-space: nowrap; flex-shrink: 0; }
+.header-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .user-chip {
   position: relative; background: rgba(255,255,255,.14);
   padding: 8px 12px; border-radius: 20px; font-size: 13px; cursor: pointer;
-  max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  max-width: 150px; overflow: visible; white-space: nowrap;
+  display: flex; align-items: center; gap: 4px;
 }
+#user-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.user-caret { flex-shrink: 0; }
 .user-menu {
-  position: absolute; right: 0; top: 42px; background: #fff; color: #111827;
+  position: absolute; right: 0; top: calc(100% + 8px); background: #fff; color: #111827;
   border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.22);
-  min-width: 170px; overflow: hidden; z-index: 30; border: 1px solid #e5e7eb;
+  min-width: 170px; overflow: hidden; z-index: 100; border: 1px solid #e5e7eb;
 }
 .user-menu button {
   display: block; width: 100%; text-align: left; padding: 12px 14px;
